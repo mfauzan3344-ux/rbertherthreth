@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PROJECT FAUZAN - QR Kehadiran</title>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #121212; color: white; text-align: center; padding: 20px; }
+        #reader { width: 100%; max-width: 450px; margin: auto; border: 4px solid #3498db; border-radius: 15px; overflow: hidden; background: black; }
+        #reader video { transform: scaleX(1) !important; object-fit: cover; }
+        #result { margin-top: 20px; padding: 15px; border-radius: 10px; font-weight: bold; min-height: 50px; max-width: 450px; margin-left: auto; margin-right: auto; background: #2c3e50; transition: 0.3s; }
+        .success { background: #27ae60 !important; }
+        .error { background: #c0392b !important; }
+        .loading { background: #f39c12 !important; }
+        .controls { margin-top: 15px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+        .btn-group { display: flex; gap: 10px; }
+        button, .btn-upload { padding: 12px 20px; font-size: 14px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .btn-switch { background-color: #3498db; color: white; }
+        .btn-upload { background-color: #9b59b6; color: white; }
+        #qr-input-file { display: none; }
+    </style>
+</head>
+<body>
+
+    <h2>Scan QR Kehadiran</h2>
+    <div id="reader"></div>
+    
+    <div class="controls">
+        <div class="btn-group">
+            <button class="btn-switch" onclick="switchCamera()">🔄 Ganti Kamera</button>
+            <label for="qr-input-file" class="btn-upload">📁 Upload Gambar</label>
+        </div>
+        <input type="file" id="qr-input-file" accept="image/*">
+    </div>
+
+    <div id="result">Siap memindai...</div>
+
+    <script>
+        let html5QrCode;
+        let currentFacingMode = "environment";
+        // MASUKKAN URL DARI GOOGLE APPS SCRIPT DI SINI
+        const scriptURL = "https://script.google.com/macros/s/AKfycbxezBuzK4DSZBVnyWfyxppSxElh2SKI3A6LxsOSy1t525FRw3ynFieV0xe0Qn2zX-MP/exec"; 
+
+        async function startScanner() {
+            html5QrCode = new Html5Qrcode("reader");
+            const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+            try {
+                await html5QrCode.start({ facingMode: currentFacingMode }, config, onScanSuccess);
+            } catch (err) {
+                console.error("Kamera Error:", err);
+            }
+        }
+
+        function onScanSuccess(decodedText) {
+            const resultEl = document.getElementById('result');
+            
+            // Berhenti sebentar agar tidak ter-scan berulang kali
+            html5QrCode.pause();
+            
+            resultEl.innerHTML = "Mengirim data ke Spreadsheet...";
+            resultEl.className = "loading";
+
+            // Kirim data ke Google Sheets
+            fetch(`${scriptURL}?data=${encodeURIComponent(decodedText)}`, {
+                method: 'GET',
+                mode: 'no-cors' 
+            })
+            .then(() => {
+                resultEl.innerHTML = `✅ Terdaftar: ${decodedText}`;
+                resultEl.className = "success";
+                
+                // Lanjutkan scan lagi setelah 3 detik
+                setTimeout(() => {
+                    resultEl.innerHTML = "Siap memindai...";
+                    resultEl.className = "";
+                    html5QrCode.resume();
+                }, 3000);
+            })
+            .catch(err => {
+                resultEl.innerHTML = "❌ Gagal mengirim data!";
+                resultEl.className = "error";
+                html5QrCode.resume();
+            });
+        }
+
+        async function switchCamera() {
+            if (html5QrCode) {
+                await html5QrCode.stop();
+                currentFacingMode = (currentFacingMode === "environment") ? "user" : "environment";
+                startScanner();
+            }
+        }
+
+        const fileInput = document.getElementById('qr-input-file');
+        fileInput.addEventListener('change', e => {
+            if (e.target.files.length === 0) return;
+            const html5QrCodeFile = new Html5Qrcode("reader");
+            html5QrCodeFile.scanFile(e.target.files[0], true)
+                .then(onScanSuccess)
+                .catch(() => {
+                    document.getElementById('result').innerText = "QR tidak ditemukan.";
+                });
+        });
+
+        window.onload = startScanner;
+    </script>
+</body>
+</html>
